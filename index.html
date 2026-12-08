@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>産休・育休 手当カンタン試算 — 月給から概算額を計算</title>
+<style>
+  :root{--bg:#0f1117;--card:#1a1d27;--card2:#232734;--ink:#e8eaf0;--sub:#9aa3b8;--accent:#5b8cff;--accent2:#3ad29f;--line:#2c3142;--warn:#ffb454}
+  @media (prefers-color-scheme:light){:root{--bg:#f5f6fa;--card:#fff;--card2:#eef1f7;--ink:#1a1d27;--sub:#5a6378;--line:#e2e6ef}}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;line-height:1.6}
+  header{max-width:760px;margin:0 auto;padding:28px 20px 6px}
+  h1{font-size:1.5rem;margin:0 0 4px}.lead{color:var(--sub);font-size:.92rem;margin:0}
+  main{max-width:760px;margin:0 auto;padding:12px 20px 60px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:16px 0}
+  label{display:block;font-size:.85rem;color:var(--sub);margin:10px 0 4px}
+  input{width:100%;padding:10px 12px;background:var(--card2);border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:1rem}
+  button.act{cursor:pointer;border:none;border-radius:9px;padding:11px 20px;font-weight:600;background:var(--accent);color:#fff;margin-top:14px;width:100%}
+  .res-row{display:flex;justify-content:space-between;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line)}
+  .res-row .k{color:var(--sub);font-size:.9rem}
+  .res-row .v{font-weight:700;font-size:1.15rem;font-variant-numeric:tabular-nums}
+  .total{color:var(--accent2);font-size:1.4rem}
+  .note{color:var(--sub);font-size:.82rem;margin-top:6px}
+  .disc{color:var(--sub);font-size:.8rem;margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+  .foot{color:var(--sub);font-size:.8rem;text-align:center;margin-top:20px}
+  .btn-ghost{background:var(--card2);color:var(--ink);border:1px solid var(--line);cursor:pointer;border-radius:8px;padding:8px 12px;font-weight:600;width:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>👶 産休・育休 手当カンタン試算</h1>
+  <p class="lead">月給を入れると、出産手当金と育児休業給付金の概算を計算します。入力は端末内のみ・外部送信なし。</p>
+</header>
+<main>
+  <div class="card">
+    <label>月給（額面・社会保険料控除前のおよその月額）</label>
+    <input type="number" id="salary" inputmode="numeric" placeholder="例: 300000">
+    <label>産前・産後休業の日数（通常は産前42日＋産後56日＝98日）</label>
+    <input type="number" id="sankyuDays" value="98">
+    <label>育児休業の予定月数（例: 10ヶ月なら 10）</label>
+    <input type="number" id="ikukyuMonths" value="10">
+    <button class="act" id="calc">概算を計算する</button>
+  </div>
+
+  <div class="card" id="res" style="display:none">
+    <div class="res-row"><span class="k">① 出産手当金（産休中・健保）</span><span class="v" id="r1"></span></div>
+    <div class="note" id="n1"></div>
+    <div class="res-row"><span class="k">② 育休給付金 開始〜180日（67%）</span><span class="v" id="r2"></span></div>
+    <div class="res-row"><span class="k">③ 育休給付金 181日以降（50%）</span><span class="v" id="r3"></span></div>
+    <div class="note" id="n2"></div>
+    <div class="res-row" style="border-bottom:none;margin-top:6px"><span class="k">概算合計（①＋②＋③）</span><span class="v total" id="rtotal"></span></div>
+    <div style="margin-top:12px"><button class="btn-ghost" id="copy">結果をコピー</button></div>
+    <div class="disc">※ 一般的な計算式に基づく<strong>概算</strong>です。実際の支給額は、標準報酬月額・上限額・支給日数・就労日数・会社や健保組合の規定・制度改定により変わります。正確な金額は勤務先・健康保険組合・ハローワークにご確認ください。本ツールは給付の可否を判定しません。</div>
+  </div>
+  <p class="foot">完全オフライン。入力内容は外部に送信されません。</p>
+</main>
+<script>
+(function(){
+  "use strict";
+  var $=function(id){return document.getElementById(id);};
+  var yen=function(n){ return "¥"+Math.round(n).toLocaleString("ja-JP"); };
+
+  // 計算式（一般的な概算）:
+  //  日額 = 月給 / 30
+  //  ① 出産手当金 = 日額 × 2/3 × 産休日数
+  //  ② 育休給付(〜180日) = 日額 × 日数 × 67%
+  //  ③ 育休給付(181日〜) = 日額 × 日数 × 50%
+  function calc(salary, sankyuDays, ikukyuMonths){
+    var daily = salary / 30;
+    var shussan = daily * (2/3) * sankyuDays;
+
+    var ikukyuDays = Math.round(ikukyuMonths * 30);
+    var days67 = Math.min(ikukyuDays, 180);
+    var days50 = Math.max(0, ikukyuDays - 180);
+    var ikukyu67 = daily * days67 * 0.67;
+    var ikukyu50 = daily * days50 * 0.50;
+
+    return {
+      daily: daily,
+      shussan: shussan,
+      ikukyu67: ikukyu67, days67: days67,
+      ikukyu50: ikukyu50, days50: days50,
+      total: shussan + ikukyu67 + ikukyu50
+    };
+  }
+
+  $("calc").addEventListener("click",function(){
+    var salary = parseFloat($("salary").value);
+    var sankyuDays = parseFloat($("sankyuDays").value) || 0;
+    var ikukyuMonths = parseFloat($("ikukyuMonths").value) || 0;
+    if(!salary || salary<=0){ return; }
+
+    var r = calc(salary, sankyuDays, ikukyuMonths);
+    $("r1").textContent = yen(r.shussan);
+    $("n1").textContent = "日額 "+yen(r.daily)+" × 2/3 × "+sankyuDays+"日";
+    $("r2").textContent = yen(r.ikukyu67);
+    $("r3").textContent = yen(r.ikukyu50);
+    $("n2").textContent = "育休 約"+(r.days67+r.days50)+"日（67%適用 "+r.days67+"日 / 50%適用 "+r.days50+"日）";
+    $("rtotal").textContent = yen(r.total);
+    $("res").style.display="block";
+    $("res").__r = r;
+    $("res").scrollIntoView({behavior:"smooth",block:"nearest"});
+  });
+
+  $("copy").addEventListener("click",function(){
+    var r=$("res").__r; if(!r)return;
+    var text="【産休・育休手当 概算】\n"
+      +"出産手当金: "+yen(r.shussan)+"\n"
+      +"育休給付(〜180日,67%): "+yen(r.ikukyu67)+"\n"
+      +"育休給付(181日〜,50%): "+yen(r.ikukyu50)+"\n"
+      +"概算合計: "+yen(r.total)+"\n"
+      +"※概算。正確な額は勤務先・健保・ハローワークへ確認。";
+    if(navigator.clipboard){navigator.clipboard.writeText(text).then(function(){$("copy").textContent="コピーしました";setTimeout(function(){$("copy").textContent="結果をコピー";},1500);});}
+  });
+})();
+</script>
+</body>
+</html>
